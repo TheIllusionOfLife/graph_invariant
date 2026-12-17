@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import copy
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
+from harmony.dataset import EvaluationGraph, KGDataset, training_digest
 from harmony.map_elites import deserialize_archive
 from harmony.metric.baselines import (
     baseline_complex,
@@ -39,6 +41,7 @@ from harmony.metric.generativity import (
     _MIN_TRAIN_EDGES,
     _DistMult,
     _split_edges,
+    evaluation_split,
     generativity,
 )
 from harmony.proposals.types import Proposal, ProposalType
@@ -144,8 +147,7 @@ def _mean_reciprocal_rank(
     if kg.num_edges == 0 or kg.num_entities == 0:
         return 0.0
 
-    edges = kg.edges
-    train_edges, test_edges = _split_edges(edges, mask_ratio, seed)
+    train_edges, test_edges = evaluation_split(kg, mask_ratio, seed)
 
     if len(train_edges) < _MIN_TRAIN_EDGES or not test_edges:
         return 0.0
@@ -194,8 +196,7 @@ def _mrr_random(
     if kg.num_edges == 0 or kg.num_entities == 0:
         return 0.0
 
-    edges = kg.edges
-    train_edges, test_edges = _split_edges(edges, mask_ratio, seed)
+    train_edges, test_edges = evaluation_split(kg, mask_ratio, seed)
     if len(train_edges) < _MIN_TRAIN_EDGES or not test_edges:
         return 0.0
 
@@ -237,8 +238,7 @@ def _mrr_from_kge_model(
     if kg.num_edges == 0 or kg.num_entities == 0:
         return 0.0
 
-    edges = kg.edges
-    train_edges, test_edges = _split_edges(edges, mask_ratio, seed)
+    train_edges, test_edges = evaluation_split(kg, mask_ratio, seed)
     if len(train_edges) < _MIN_TRAIN_EDGES or not test_edges:
         return 0.0
 
@@ -294,8 +294,7 @@ def _mrr_frequency(
     if kg.num_edges == 0 or kg.num_entities == 0:
         return 0.0
 
-    edges = kg.edges
-    train_edges, test_edges = _split_edges(edges, mask_ratio, seed)
+    train_edges, test_edges = evaluation_split(kg, mask_ratio, seed)
     if len(train_edges) < _MIN_TRAIN_EDGES or not test_edges:
         return 0.0
 
@@ -394,8 +393,23 @@ def compute_metrics_table(
                     f"at '{output_dir / 'checkpoint.json'}'"
                 ) from exc
 
-        # Apply best proposals to get post-search KG
-        augmented_kg = _apply_proposals_to_kg(kg, proposals)
+        if state.training_digest is None:
+            warnings.warn(
+                "Legacy archive: exploratory replay only, search isolation unknown", stacklevel=2
+            )
+            train, test = _split_edges(kg.edges, 0.2, seed)
+        else:
+            dataset = KGDataset.from_kg(kg)
+            if training_digest(dataset.train_kg()) != state.training_digest:
+                raise ValueError("Checkpoint training graph mismatch")
+            train, test = dataset.train_edges, dataset.test_edges
+
+        # Keep all original triples out of the additional feature edges.
+        # Direct recovery of withheld triples is scored separately in backtesting.
+        expanded = _apply_proposals_to_kg(kg, proposals)
+        additions = expanded.edges[len(kg.edges) :]
+        kg = EvaluationGraph(kg.domain, kg.entities, train, test)
+        augmented_kg = EvaluationGraph(kg.domain, kg.entities, train + additions, test)
 
         # Baselines on original KG
         random_hits = baseline_random(kg, seed=seed)
@@ -410,11 +424,6 @@ def compute_metrics_table(
         # Harmony metrics on augmented KG
         harmony_hits = generativity(augmented_kg, seed=seed)
         harmony_mrr = _mean_reciprocal_rank(augmented_kg, seed=seed)
-
-        # Harmony-3 (delta=0, no generativity in objective) on original KG
-        # Uses the unaugmented KG to show baseline without Harmony-guided proposals
-        harmony3_hits = generativity(kg, seed=seed)
-        harmony3_mrr = _mean_reciprocal_rank(kg, seed=seed)
 
         # MRR for baseline comparisons
         mrr_rand = _mrr_random(kg, seed=seed)
@@ -439,8 +448,6 @@ def compute_metrics_table(
             "mrr_transe": float(mrr_transe),
             "mrr_rotate": float(mrr_rotate),
             "mrr_complex": float(mrr_complex),
-            "harmony3_hits10": float(harmony3_hits),
-            "mrr_harmony3": float(harmony3_mrr),
             "mrr_frequency": float(mrr_freq),
         }
 

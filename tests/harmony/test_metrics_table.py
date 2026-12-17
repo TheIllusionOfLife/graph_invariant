@@ -143,15 +143,13 @@ class TestComputeMetricsTable:
         "mrr_random",
         "mrr_distmult",
         "mrr_harmony",
-        # Phase 3: KGE baselines + Harmony-3 + freq MRR
+        # Phase 3: KGE baselines + freq MRR
         "transe_hits10",
         "rotate_hits10",
         "complex_hits10",
         "mrr_transe",
         "mrr_rotate",
         "mrr_complex",
-        "harmony3_hits10",
-        "mrr_harmony3",
         "mrr_frequency",
     }
 
@@ -192,7 +190,7 @@ class TestComputeMetricsTable:
         from metrics_table import compute_metrics_table
 
         kg = _make_medium_kg()
-        original_edge_count = kg.num_edges
+        original_edge_count = kg.num_edges - 3  # 20% test queries
 
         dir_d = _checkpoint_dir_with_archive(tmp_path, "domain_c", kg)
 
@@ -332,8 +330,8 @@ class TestApplyProposalsToKg:
         assert kg.num_edges == original_count
 
 
-class TestKGEAndHarmony3Columns:
-    """Phase 3: verify KGE baselines, Harmony-3, and freq MRR columns."""
+class TestKGEColumns:
+    """Phase 3: verify KGE baselines, and freq MRR columns."""
 
     NEW_COLUMNS = {
         "transe_hits10",
@@ -342,13 +340,11 @@ class TestKGEAndHarmony3Columns:
         "mrr_transe",
         "mrr_rotate",
         "mrr_complex",
-        "harmony3_hits10",
-        "mrr_harmony3",
         "mrr_frequency",
     }
 
     def test_kge_columns_present(self, tmp_path: Path):
-        """All new KGE + Harmony-3 + freq MRR columns exist in output."""
+        """All new KGE + freq MRR columns exist in output."""
         from metrics_table import compute_metrics_table
 
         kg = _make_small_kg()
@@ -368,16 +364,12 @@ class TestKGEAndHarmony3Columns:
             assert isinstance(val, float), f"{col} should be float"
             assert 0.0 <= val <= 1.0, f"{col}={val} out of [0,1]"
 
-    def test_harmony3_is_delta_zero(self, tmp_path: Path):
-        """Harmony-3 should equal harmony_score with delta=0 (no generativity)."""
+    def test_do_not_report_an_unrun_ablation(self, tmp_path: Path):
         from metrics_table import compute_metrics_table
 
-        kg = _make_medium_kg(n_entities=20)
-        d = _checkpoint_dir(tmp_path, "dom")
-        df = compute_metrics_table({"dom": d}, kgs={"dom": kg}, seed=42)
-        # Harmony-3 hits should be a valid float
-        h3 = df.loc["dom", "harmony3_hits10"]
-        assert isinstance(h3, float)
+        cp = _checkpoint_dir(tmp_path, "dom")
+        df = compute_metrics_table({"dom": cp}, kgs={"dom": _make_small_kg()})
+        assert "harmony3_hits10" not in df and "mrr_harmony3" not in df
 
     def test_trivial_kg_kge_columns_are_zero(self, tmp_path: Path):
         """Trivial KG → all new columns should be 0.0."""
@@ -388,3 +380,72 @@ class TestKGEAndHarmony3Columns:
         df = compute_metrics_table({"tiny": d}, kgs={"tiny": kg}, seed=42)
         for col in self.NEW_COLUMNS:
             assert df.loc["tiny", col] == pytest.approx(0.0), f"{col} should be 0.0"
+
+
+def test_frozen_queries_and_training_only_augmentation(tmp_path):
+    from metrics_table import compute_metrics_table
+
+    from harmony.metric.generativity import _split_edges
+
+    kg = _make_medium_kg()
+    train, test = _split_edges(kg.edges, 0.2, 42)
+    cp = _checkpoint_dir_with_archive(tmp_path, "dom", kg)
+    with patch("metrics_table.generativity", return_value=0.5) as score:
+        compute_metrics_table({"dom": cp}, kgs={"dom": kg})
+    evaluated = score.call_args_list[0].args[0]
+    assert evaluated.test_edges == test
+    assert evaluated.edges[:-1] == train
+    assert evaluated.edges[-1] == TypedEdge("e0", "e2", EdgeType.EXPLAINS)
+
+
+def test_cli_reserves_edges_before_generation(tmp_path, monkeypatch):
+    from harmony import cli
+    from harmony.dataset import KGDataset
+
+    kg = _make_medium_kg()
+    monkeypatch.setitem(cli._DOMAIN_BUILDERS, "physics", lambda: kg)
+    monkeypatch.setattr(
+        sys, "argv", ["harmony", "--domain", "physics", "--output-dir", str(tmp_path)]
+    )
+    with patch.object(cli, "run_harmony_loop") as search, pytest.raises(SystemExit):
+        search.return_value.best_harmony_gain = 0.0
+        cli.main()
+    assert search.call_args.args[1].edges == KGDataset.from_kg(kg).train_edges
+
+
+def test_bound_checkpoint_uses_fixed_test_and_rejects_changed_data(tmp_path):
+    from metrics_table import compute_metrics_table
+
+    from harmony.dataset import KGDataset, training_digest
+
+    kg = _make_medium_kg()
+    dataset = KGDataset.from_kg(kg)
+    state = HarmonySearchState("trial", 1, {}, training_digest=training_digest(dataset.train_kg()))
+    save_state(state, tmp_path / "checkpoint.json")
+    with patch("metrics_table.generativity", return_value=0.5) as score:
+        compute_metrics_table({"dom": tmp_path}, kgs={"dom": kg}, seed=789)
+    graph = score.call_args_list[0].args[0]
+    assert graph.edges == dataset.train_edges
+    assert graph.test_edges == dataset.test_edges
+    kg.edges.clear()
+    with pytest.raises(ValueError, match="training"):
+        compute_metrics_table({"dom": tmp_path}, kgs={"dom": kg})
+
+
+def test_backtest_requires_training_provenance(tmp_path):
+    from scripts.run_block_a import step_backtesting
+
+    cp = _checkpoint_dir(tmp_path, "physics")
+    with pytest.raises(ValueError, match="training"):
+        step_backtesting({"physics": cp}, tmp_path)
+
+
+def test_random_proposer_uses_training_edges(tmp_path):
+    from harmony.dataset import KGDataset, training_digest
+    from harmony.datasets.physics import build_physics_kg
+    from harmony.state import load_state
+    from scripts.run_block_b import _run_harmony_only
+
+    _run_harmony_only("physics", 1, 1, tmp_path)
+    cp = load_state(tmp_path / "checkpoint.json")
+    assert cp.training_digest == training_digest(KGDataset.from_kg(build_physics_kg()).train_kg())

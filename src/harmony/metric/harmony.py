@@ -24,10 +24,11 @@ normalised internally if they do not sum to 1.0.
 
 from __future__ import annotations
 
+from harmony.dataset import EvaluationGraph
 from harmony.metric.baselines import baseline_frequency
 from harmony.metric.coherence import coherence
 from harmony.metric.compressibility import compressibility
-from harmony.metric.generativity import generativity
+from harmony.metric.generativity import evaluation_split, generativity
 from harmony.metric.symmetry import symmetry
 from harmony.types import KnowledgeGraph
 
@@ -42,6 +43,8 @@ def harmony_score(
     seed: int = 42,
     mask_ratio: float = 0.2,
     k: int = 10,
+    *,
+    prediction_reference: KnowledgeGraph | None = None,
 ) -> float:
     """Composite Harmony score ∈ [0,1]; higher = more harmonious.
 
@@ -78,6 +81,20 @@ def harmony_score(
     comp = compressibility(kg)
     coh = coherence(kg)
     sym = symmetry(kg)
+    if prediction_reference is not None and (delta > 0 or epsilon > 0):
+        # Structural terms above use the full mutation. For link prediction
+        # keep the original query triples and target universe, even on deletion.
+        ref = prediction_reference
+        _, queries = evaluation_split(ref, mask_ratio, seed)
+        blocked = {(q.source, q.target, q.edge_type) for q in queries}
+        train = [
+            e
+            for e in kg.edges
+            if (e.source, e.target, e.edge_type) not in blocked
+            and e.source in ref.entities
+            and e.target in ref.entities
+        ]
+        kg = EvaluationGraph(ref.domain, ref.entities, train, queries)
     gen = generativity(kg, seed=seed, mask_ratio=mask_ratio, k=k) if delta > 0 else 0.0
 
     # Frequency component: only computed when epsilon > 0 (avoids wasted work)
@@ -159,6 +176,7 @@ def value_of(
         seed=seed,
         mask_ratio=mask_ratio,
         k=k,
+        prediction_reference=kg_before,
     )
     h_before = harmony_score(
         kg_before,
@@ -170,5 +188,6 @@ def value_of(
         seed=seed,
         mask_ratio=mask_ratio,
         k=k,
+        prediction_reference=kg_before,
     )
     return h_after - h_before - lambda_cost * cost

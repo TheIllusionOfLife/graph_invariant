@@ -84,7 +84,6 @@ def populate_table1(
             "TransE": ("transe_hits10", "mrr_transe"),
             "RotatE": ("rotate_hits10", "mrr_rotate"),
             "ComplEx": ("complex_hits10", "mrr_complex"),
-            "Harmony-3": ("harmony3_hits10", "mrr_harmony3"),
         }
 
         for method, (hits_col, mrr_col) in method_map.items():

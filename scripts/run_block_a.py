@@ -158,7 +158,7 @@ def step_statistical_tests(output_dir: Path) -> None:
 def step_backtesting(domain_checkpoints: dict[str, Path], output_dir: Path) -> None:
     """Step 3: Backtest archive proposals against hidden edges."""
     from analysis.backtesting import backtest_proposals
-    from harmony.dataset import KGDataset
+    from harmony.dataset import KGDataset, training_digest
     from harmony.map_elites import deserialize_archive
     from harmony.proposals.types import ProposalType
     from harmony.state import load_state
@@ -175,6 +175,8 @@ def step_backtesting(domain_checkpoints: dict[str, Path], output_dir: Path) -> N
 
         # Load archive proposals ranked by fitness
         state = load_state(cp_dir / "checkpoint.json")
+        if state.training_digest != training_digest(dataset.train_kg()):
+            raise ValueError("Backtesting requires a matching training graph. Rerun search.")
         proposals_ranked: list[tuple[str, str, str]] = []
         if state.archive is not None:
             archive = deserialize_archive(state.archive)

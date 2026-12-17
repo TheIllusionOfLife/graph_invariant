@@ -650,3 +650,18 @@ def test_value_of_passes_epsilon_through():
     val = value_of(kg, kg, epsilon=0.1, lambda_cost=0.0, cost=0.0, seed=42)
     # Same KG before and after → value = 0.0
     assert val == pytest.approx(0.0)
+
+
+def test_search_gain_keeps_original_queries_and_excludes_duplicate_answers():
+    from dataclasses import replace
+    from unittest.mock import patch
+
+    from harmony.metric.generativity import evaluation_split
+
+    kg = build_linear_algebra_kg()
+    train, test = evaluation_split(kg, 0.2, 42)
+    after = replace(kg, edges=[*kg.edges, test[0]])
+    with patch("harmony.metric.harmony.generativity", return_value=0.1) as score:
+        value_of(kg, after)
+    for call in score.call_args_list:
+        assert evaluation_split(call.args[0], 0.2, 42) == (train, test)

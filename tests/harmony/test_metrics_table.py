@@ -430,3 +430,22 @@ def test_bound_checkpoint_uses_fixed_test_and_rejects_changed_data(tmp_path):
     kg.edges.clear()
     with pytest.raises(ValueError, match="training"):
         compute_metrics_table({"dom": tmp_path}, kgs={"dom": kg})
+
+
+def test_backtest_requires_training_provenance(tmp_path):
+    from scripts.run_block_a import step_backtesting
+
+    cp = _checkpoint_dir(tmp_path, "physics")
+    with pytest.raises(ValueError, match="training"):
+        step_backtesting({"physics": cp}, tmp_path)
+
+
+def test_random_proposer_uses_training_edges(tmp_path):
+    from harmony.dataset import KGDataset, training_digest
+    from harmony.datasets.physics import build_physics_kg
+    from harmony.state import load_state
+    from scripts.run_block_b import _run_harmony_only
+
+    _run_harmony_only("physics", 1, 1, tmp_path)
+    cp = load_state(tmp_path / "checkpoint.json")
+    assert cp.training_digest == training_digest(KGDataset.from_kg(build_physics_kg()).train_kg())

@@ -57,3 +57,8 @@ data before splitting. Do not mix legacy and prospective rows.
 
 A new publication requires fresh searches, independent proposal seeds, actual
 ablated searches, and independent testing of the scientific content.
+
+During proposal ranking the internal link score masks a subset of the search
+graph only. Both sides of each gain calculation use the original query triples
+and entity universe. Duplicate copies of a query are excluded. The structural
+components still see the entire proposed mutation.

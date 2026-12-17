@@ -1,5 +1,7 @@
 # STRUCTURE.md
 
+- `src/harmony/dataset.py` defines the [evaluation split and training provenance](docs/evaluation-audit.md).
+
 ## Repository Layout
 
 - `src/graph_invariant/`: implementation package

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import random
 from dataclasses import dataclass, field
 from typing import Any
@@ -117,3 +119,16 @@ class KGDataset:
             test_edges=[TypedEdge.from_dict(e) for e in d["test_edges"]],
             hidden_edges=[TypedEdge.from_dict(e) for e in d["hidden_edges"]],
         )
+
+
+def training_digest(kg: KnowledgeGraph) -> str:
+    """Bind the proposal archive to the actual search graph."""
+    data = json.dumps(kg.to_dict(), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+@dataclass
+class EvaluationGraph(KnowledgeGraph):
+    """Only training edges in .edges; evaluation queries stay separate."""
+
+    test_edges: list[TypedEdge] = field(default_factory=list)

@@ -1,5 +1,7 @@
 # Data Policy (Zenodo)
 
+Archive checkpoints with their training graph digest. Keep legacy and prospective runs separate. See the [audit](evaluation-audit.md).
+
 This project uses Zenodo as the canonical archive for heavy experiment data.
 
 ## Publication Split (Mandatory)

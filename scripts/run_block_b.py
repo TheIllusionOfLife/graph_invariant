@@ -50,7 +50,9 @@ def _load_kg(builder_path: str):
 
     module_path, func_name = builder_path.rsplit(".", 1)
     module = importlib.import_module(module_path)
-    return getattr(module, func_name)()
+    from harmony.dataset import KGDataset
+
+    return KGDataset.from_kg(getattr(module, func_name)()).train_kg()
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -138,7 +140,7 @@ def _run_harmony_loop_for_config(
         mlx_model_id=mlx_model_id,
     )
 
-    state = run_harmony_loop(cfg, kg, output_dir=output_dir)
+    state = run_harmony_loop(cfg, kg, output_dir=output_dir, bind_training=True)
     return {
         "domain": domain,
         "generations": state.generation,
@@ -155,6 +157,7 @@ def _run_harmony_only(
 ) -> dict[str, object]:
     """Run random proposer + Harmony scoring (no LLM)."""
     from harmony.config import HarmonyConfig
+    from harmony.dataset import training_digest
     from harmony.map_elites import serialize_archive
     from harmony.proposals.pipeline import run_pipeline
     from harmony.proposals.random_proposer import generate_random_proposals
@@ -165,6 +168,7 @@ def _run_harmony_only(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     state = HarmonySearchState(
+        training_digest=training_digest(kg),
         experiment_id=f"harmony-only-{domain}",
         generation=0,
         islands={0: []},
@@ -222,7 +226,7 @@ def step_pilot(
         mlx_model_id=mlx_model_id,
     )
     output_dir = Path(tempfile.mkdtemp(prefix="harmony_pilot_"))
-    run_harmony_loop(cfg, kg, output_dir=output_dir)
+    run_harmony_loop(cfg, kg, output_dir=output_dir, bind_training=True)
 
     # Check events log for valid_rate
     log_path = output_dir / "logs" / "harmony_events.jsonl"

@@ -1,5 +1,7 @@
 # Harmony — Theory Discovery in Knowledge Graphs
 
+> **Evaluation correction** — Read the [audit](docs/evaluation-audit.md) before citing results. Use tag `harmony-paper-2026-05-02` for the original analysis. Current commands run the revised protocol.
+
 License: MIT
 
 > Codebase accompanying the NeurIPS 2026 anonymous submission
@@ -10,7 +12,7 @@ License: MIT
 - Defines a four-component **Harmony score** (compressibility, coherence, symmetry, generativity) for typed knowledge graphs.
 - Runs **LLM-guided island-model search** with MAP-Elites quality-diversity to propose KG mutations (new edges or entities).
 - Validates proposals via a deterministic schema and scores them by Harmony gain; archives top candidates per (simplicity, gain) cell.
-- Reproduces all paper results across **seven KG domains** (five hand-curated: linear algebra, periodic table, astronomy, physics, materials science; two Wikidata-sourced: Wikidata Physics, Wikidata Materials).
+- Supports evaluation across **seven KG domains** (five hand-curated: linear algebra, periodic table, astronomy, physics, materials science; two Wikidata-sourced: Wikidata Physics, Wikidata Materials).
 
 ## Requirements
 
@@ -39,7 +41,7 @@ uv run python analysis/harmony_report.py --output-dir runs/astronomy --domain as
 The `harmony` console-script accepts the seven supported domains via `--domain`:
 `linear_algebra`, `periodic_table`, `astronomy`, `physics`, `materials`, `wikidata_physics`, `wikidata_materials`.
 
-## Reproducing Paper Results
+## Running the corrected evaluation
 
 Multi-seed evaluation aggregates per-domain run directories into mean ± std summaries (10 seeds across 5 discovery domains, ~1 CPU-hour total to generate the run dirs):
 
@@ -50,7 +52,7 @@ uv run python scripts/run_multi_seed.py \
   --materials         runs/materials \
   --wikidata_physics  runs/wikidata_physics \
   --wikidata_materials runs/wikidata_materials \
-  --output            data/results/multi_seed/
+  --output            artifacts/revised/multi_seed/
 ```
 
 Factor decomposition (Apple Silicon, MLX backend):

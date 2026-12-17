@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from harmony.dataset import EvaluationGraph
 from harmony.types import EdgeType, KnowledgeGraph, TypedEdge
 
 if TYPE_CHECKING:
@@ -30,6 +31,14 @@ if TYPE_CHECKING:
 
 _MIN_TRAIN_EDGES = 10
 _ALL_EDGE_TYPES: list[EdgeType] = list(EdgeType)
+
+
+def evaluation_split(
+    kg: KnowledgeGraph, mask_ratio: float, seed: int
+) -> tuple[list[TypedEdge], list[TypedEdge]]:
+    if isinstance(kg, EvaluationGraph):
+        return kg.edges, kg.test_edges
+    return _split_edges(kg.edges, mask_ratio, seed)
 
 
 def _split_edges(
@@ -197,8 +206,7 @@ def generativity(
     if kg.num_edges == 0 or kg.num_entities == 0:
         return 0.0
 
-    edges = kg.edges
-    train_edges, test_edges = _split_edges(edges, mask_ratio, seed)
+    train_edges, test_edges = evaluation_split(kg, mask_ratio, seed)
 
     if len(train_edges) < _MIN_TRAIN_EDGES or not test_edges:
         return 0.0

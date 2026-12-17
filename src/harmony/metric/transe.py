@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from harmony.metric.generativity import _MIN_TRAIN_EDGES, _split_edges
+from harmony.metric.generativity import _MIN_TRAIN_EDGES, evaluation_split
 from harmony.types import EdgeType, KnowledgeGraph
 
 _ALL_EDGE_TYPES: list[EdgeType] = list(EdgeType)
@@ -136,8 +136,7 @@ def transe_hits_at_k(
     if kg.num_edges == 0 or kg.num_entities == 0:
         return 0.0
 
-    edges = kg.edges
-    train_edges, test_edges = _split_edges(edges, mask_ratio, seed)
+    train_edges, test_edges = evaluation_split(kg, mask_ratio, seed)
 
     if len(train_edges) < _MIN_TRAIN_EDGES or not test_edges:
         return 0.0

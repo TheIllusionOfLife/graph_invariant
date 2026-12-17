@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 
 from harmony.config import HarmonyConfig
+from harmony.dataset import training_digest
 from harmony.map_elites import deserialize_archive, sample_diverse_exemplars, serialize_archive
 from harmony.proposals.errors import LLMBackendError
 from harmony.proposals.llm_proposer import (
@@ -205,6 +206,8 @@ def run_harmony_loop(
     kg: KnowledgeGraph,
     output_dir: Path = Path("harmony_output"),
     resume: str | None = None,
+    *,
+    bind_training: bool = False,
 ) -> HarmonySearchState:
     """Run the Harmony island search loop.
 
@@ -230,9 +233,13 @@ def run_harmony_loop(
     # --- State initialization ---
     if resume:
         state = load_state(Path(resume))
+        if bind_training or state.training_digest is not None:
+            if state.training_digest != training_digest(kg):
+                raise ValueError("Legacy or mismatched training graph. Start a fresh search.")
     else:
         state = HarmonySearchState(
             experiment_id=_new_experiment_id(),
+            training_digest=training_digest(kg) if bind_training else None,
             generation=0,
             islands={i: [] for i in range(n_islands)},
             rng_seed=cfg.seed,

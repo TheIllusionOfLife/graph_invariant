@@ -143,7 +143,7 @@ class TestComputeMetricsTable:
         "mrr_random",
         "mrr_distmult",
         "mrr_harmony",
-        # Phase 3: KGE baselines + Harmony-3 + freq MRR
+        # Phase 3: KGE baselines + freq MRR
         "transe_hits10",
         "rotate_hits10",
         "complex_hits10",
@@ -330,8 +330,8 @@ class TestApplyProposalsToKg:
         assert kg.num_edges == original_count
 
 
-class TestKGEAndHarmony3Columns:
-    """Phase 3: verify KGE baselines, Harmony-3, and freq MRR columns."""
+class TestKGEColumns:
+    """Phase 3: verify KGE baselines, and freq MRR columns."""
 
     NEW_COLUMNS = {
         "transe_hits10",
@@ -344,7 +344,7 @@ class TestKGEAndHarmony3Columns:
     }
 
     def test_kge_columns_present(self, tmp_path: Path):
-        """All new KGE + Harmony-3 + freq MRR columns exist in output."""
+        """All new KGE + freq MRR columns exist in output."""
         from metrics_table import compute_metrics_table
 
         kg = _make_small_kg()

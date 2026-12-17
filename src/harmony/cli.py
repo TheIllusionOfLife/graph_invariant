@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from harmony.config import HarmonyConfig
+from harmony.dataset import KGDataset
 from harmony.datasets.astronomy import build_astronomy_kg
 from harmony.datasets.linear_algebra import build_linear_algebra_kg
 from harmony.datasets.materials import build_materials_kg
@@ -125,7 +126,7 @@ def main() -> None:
     args = parser.parse_args()
 
     kg_builder = _DOMAIN_BUILDERS[args.domain]
-    kg = kg_builder()
+    kg = KGDataset.from_kg(kg_builder()).train_kg()
 
     cfg = HarmonyConfig(
         domain=args.domain,
@@ -143,7 +144,7 @@ def main() -> None:
     )
 
     output_dir = Path(args.output_dir)
-    state = run_harmony_loop(cfg, kg, output_dir=output_dir, resume=args.resume)
+    state = run_harmony_loop(cfg, kg, output_dir=output_dir, resume=args.resume, bind_training=True)
 
     print(
         f"Done. generation={state.generation} "

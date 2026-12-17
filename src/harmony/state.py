@@ -38,6 +38,7 @@ class HarmonySearchState:
     # Fitness tracking
     best_harmony_gain: float = 0.0
     no_improve_count: int = 0
+    training_digest: str | None = None
 
 
 def save_state(state: HarmonySearchState, path: Path) -> None:
@@ -49,6 +50,7 @@ def save_state(state: HarmonySearchState, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     data: dict[str, Any] = {
         "experiment_id": state.experiment_id,
+        "training_digest": state.training_digest,
         "generation": state.generation,
         # JSON requires string keys; store island_id as str, restore as int on load
         "islands": {str(k): v for k, v in state.islands.items()},
@@ -77,6 +79,7 @@ def load_state(path: Path) -> HarmonySearchState:
 
     return HarmonySearchState(
         experiment_id=data["experiment_id"],
+        training_digest=data.get("training_digest"),
         generation=data["generation"],
         islands={int(k): v for k, v in data.get("islands", {}).items()},
         rng_seed=data.get("rng_seed", 42),

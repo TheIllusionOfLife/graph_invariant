@@ -1,5 +1,7 @@
 # TECH.md
 
+Harmony fixes the query split before proposal generation. See the [evaluation protocol](docs/evaluation-audit.md).
+
 ## Technology Stack
 
 ## Language and Runtime

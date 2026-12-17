@@ -388,3 +388,52 @@ class TestKGEAndHarmony3Columns:
         df = compute_metrics_table({"tiny": d}, kgs={"tiny": kg}, seed=42)
         for col in self.NEW_COLUMNS:
             assert df.loc["tiny", col] == pytest.approx(0.0), f"{col} should be 0.0"
+
+
+def test_frozen_queries_and_training_only_augmentation(tmp_path):
+    from metrics_table import compute_metrics_table
+
+    from harmony.metric.generativity import _split_edges
+
+    kg = _make_medium_kg()
+    train, test = _split_edges(kg.edges, 0.2, 42)
+    cp = _checkpoint_dir_with_archive(tmp_path, "dom", kg)
+    with patch("metrics_table.generativity", return_value=0.5) as score:
+        compute_metrics_table({"dom": cp}, kgs={"dom": kg})
+    evaluated = score.call_args_list[0].args[0]
+    assert evaluated.test_edges == test
+    assert evaluated.edges[:-1] == train
+    assert evaluated.edges[-1] == TypedEdge("e0", "e2", EdgeType.EXPLAINS)
+
+
+def test_cli_reserves_edges_before_generation(tmp_path, monkeypatch):
+    from harmony import cli
+    from harmony.dataset import KGDataset
+
+    kg = _make_medium_kg()
+    monkeypatch.setitem(cli._DOMAIN_BUILDERS, "physics", lambda: kg)
+    monkeypatch.setattr(
+        sys, "argv", ["harmony", "--domain", "physics", "--output-dir", str(tmp_path)]
+    )
+    with patch.object(cli, "run_harmony_loop") as search, pytest.raises(SystemExit):
+        cli.main()
+    assert search.call_args.args[1].edges == KGDataset.from_kg(kg).train_edges
+
+
+def test_bound_checkpoint_uses_fixed_test_and_rejects_changed_data(tmp_path):
+    from metrics_table import compute_metrics_table
+
+    from harmony.dataset import KGDataset, training_digest
+
+    kg = _make_medium_kg()
+    dataset = KGDataset.from_kg(kg)
+    state = HarmonySearchState("trial", 1, {}, training_digest=training_digest(dataset.train_kg()))
+    save_state(state, tmp_path / "checkpoint.json")
+    with patch("metrics_table.generativity", return_value=0.5) as score:
+        compute_metrics_table({"dom": tmp_path}, kgs={"dom": kg}, seed=789)
+    graph = score.call_args_list[0].args[0]
+    assert graph.edges == dataset.train_edges
+    assert graph.test_edges == dataset.test_edges
+    kg.edges.clear()
+    with pytest.raises(ValueError, match="training"):
+        compute_metrics_table({"dom": tmp_path}, kgs={"dom": kg})

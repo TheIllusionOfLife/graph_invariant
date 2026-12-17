@@ -150,8 +150,6 @@ class TestComputeMetricsTable:
         "mrr_transe",
         "mrr_rotate",
         "mrr_complex",
-        "harmony3_hits10",
-        "mrr_harmony3",
         "mrr_frequency",
     }
 
@@ -192,7 +190,7 @@ class TestComputeMetricsTable:
         from metrics_table import compute_metrics_table
 
         kg = _make_medium_kg()
-        original_edge_count = kg.num_edges
+        original_edge_count = kg.num_edges - 3  # 20% test queries
 
         dir_d = _checkpoint_dir_with_archive(tmp_path, "domain_c", kg)
 
@@ -342,8 +340,6 @@ class TestKGEAndHarmony3Columns:
         "mrr_transe",
         "mrr_rotate",
         "mrr_complex",
-        "harmony3_hits10",
-        "mrr_harmony3",
         "mrr_frequency",
     }
 
@@ -368,16 +364,12 @@ class TestKGEAndHarmony3Columns:
             assert isinstance(val, float), f"{col} should be float"
             assert 0.0 <= val <= 1.0, f"{col}={val} out of [0,1]"
 
-    def test_harmony3_is_delta_zero(self, tmp_path: Path):
-        """Harmony-3 should equal harmony_score with delta=0 (no generativity)."""
+    def test_do_not_report_an_unrun_ablation(self, tmp_path: Path):
         from metrics_table import compute_metrics_table
 
-        kg = _make_medium_kg(n_entities=20)
-        d = _checkpoint_dir(tmp_path, "dom")
-        df = compute_metrics_table({"dom": d}, kgs={"dom": kg}, seed=42)
-        # Harmony-3 hits should be a valid float
-        h3 = df.loc["dom", "harmony3_hits10"]
-        assert isinstance(h3, float)
+        cp = _checkpoint_dir(tmp_path, "dom")
+        df = compute_metrics_table({"dom": cp}, kgs={"dom": _make_small_kg()})
+        assert "harmony3_hits10" not in df and "mrr_harmony3" not in df
 
     def test_trivial_kg_kge_columns_are_zero(self, tmp_path: Path):
         """Trivial KG → all new columns should be 0.0."""
@@ -416,6 +408,7 @@ def test_cli_reserves_edges_before_generation(tmp_path, monkeypatch):
         sys, "argv", ["harmony", "--domain", "physics", "--output-dir", str(tmp_path)]
     )
     with patch.object(cli, "run_harmony_loop") as search, pytest.raises(SystemExit):
+        search.return_value.best_harmony_gain = 0.0
         cli.main()
     assert search.call_args.args[1].edges == KGDataset.from_kg(kg).train_edges
 
